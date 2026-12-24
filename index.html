@@ -1,13 +1,26 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-<meta name="gp-build" content="46">
+<meta name="gp-build" content="47">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gia Phả Họ Nguyễn Quý — Đại Mỗ</title>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
-<style>html.kv-wait body>*{visibility:hidden}html.kv-wait body{background:#1C2B45}html.kv-wait::before{content:"Đang tải gia phả…";position:fixed;top:42%;left:0;right:0;text-align:center;font:600 22px/1.4 Georgia,serif;color:#F1E6CC;z-index:99999;animation:kvp 1.2s ease-in-out infinite}@keyframes kvp{50%{opacity:.4}}html.kv-wait{background:#1C2B45}</style>
+<style>html.kv-wait body>*{visibility:hidden}html.kv-wait body{background:#1C2B45}html.kv-wait::before{content:"Đang tải gia phả…";position:fixed;top:42%;left:0;right:0;text-align:center;font:600 22px/1.4 Georgia,serif;color:#F1E6CC;z-index:99999;animation:kvp 1.2s ease-in-out infinite}@keyframes kvp{50%{opacity:.4}}html.kv-wait{background:#1C2B45}
+.pph{display:block;object-fit:cover;background:#e4ddd0;border:1px solid var(--line);cursor:zoom-in}
+.pph.off{display:none}
+.pph-s{display:inline-block;width:34px;height:42px;border-radius:6px;margin:0 8px 0 2px;vertical-align:middle;flex:none}
+.pph-c{float:right;width:96px;height:120px;border-radius:8px;border:2px solid var(--gold-bright);margin:6px 0 8px 12px}
+.ph-sec .ph-box{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.ph-cv{width:240px;max-width:100%;height:auto;aspect-ratio:4/5;border:2px solid var(--gold-bright);border-radius:8px;touch-action:none;cursor:grab;background:#eee}
+.ph-zoom{display:flex;gap:10px;align-items:center;font-size:16px}.ph-zoom input{width:180px}
+.ph-btns{display:flex;gap:10px;flex-wrap:wrap}.ph-pick{cursor:pointer;display:inline-flex;align-items:center}
+#ph-view{position:fixed;top:0;left:0;right:0;bottom:0;z-index:3000;background:rgba(10,14,22,.92);display:flex;align-items:center;justify-content:center;cursor:zoom-out}
+#ph-view img{max-width:96vw;max-height:92vh;object-fit:contain;border:0;background:none;cursor:zoom-out;border-radius:4px}
+#ph-view .phv-msg{position:absolute;bottom:18px;left:0;right:0;text-align:center;color:#fff;font-size:16px}
+#ph-view .phv-x{position:absolute;top:12px;right:14px;width:48px;height:48px;border-radius:50%;border:0;background:rgba(255,255,255,.2);color:#fff;font-size:24px}
+</style>
 <script>
 /* MỘT BẢN DUY NHẤT: ngay khi mở trang, lấy dữ liệu mới nhất từ máy chủ bằng 1 yêu cầu nhẹ (không đợi thư viện Firebase);
    trang chỉ hiện khi đã có dữ liệu mới => không bao giờ thấy bản cũ. */
@@ -775,11 +788,145 @@ nav button{font-size:17px}
 <h3 class="gio-month">Sao lưu dữ liệu</h3>
 <p class="branch-desc">Tải về một file chứa toàn bộ nội dung trên mạng (danh mục đã sửa, trang chủ, tin tức, ngày giỗ, ảnh, phân quyền, góp ý). Nên tải mỗi tháng một lần và cất vào Google Drive hoặc Zalo "Cloud của tôi". Khi có sự cố, dùng file này để khôi phục.</p>
 <p class="form-note" id="adm-bk-info"></p>
-<div class="cta-row"><button class="btn small" onclick="adminBackup()" type="button">⤓ Tải bản sao lưu</button><label class="btn small secondary" style="cursor:pointer">⤒ Khôi phục từ file<input accept=".json,application/json" hidden="" onchange="adminRestore(this)" type="file"/></label></div>
+<div class="cta-row"><button class="btn small" onclick="adminBackup()" type="button">⤓ Tải bản sao lưu</button><button class="btn small secondary" onclick="PH.backup()" type="button">⤓ Sao lưu ảnh chân dung</button><label class="btn small secondary" style="cursor:pointer">⤒ Khôi phục từ file<input accept=".json,application/json" hidden="" onchange="adminRestore(this)" type="file"/></label></div>
 <div class="cta-row" style="margin-top:20px"><button class="btn small secondary" onclick="adminUploadLocal()" type="button">⇪ Đưa dữ liệu đã sửa trên máy này lên mạng</button></div>
 </div>
 </section>
 </div>
+<script>
+/* Ảnh chân dung: ảnh nhỏ (s) hiện trên danh sách/thẻ, ảnh lớn (l) chỉ tải khi bấm. Lưu ở bộ sưu tập "photos" (mỗi người một mục),
+   danh sách ai có ảnh nằm ở khoá gp2_photos (tự đồng bộ như các khoá khác). */
+(function(){
+  var P='giapha-nguyenquy', K='AIzaSyDYbS5UyYgAjiQygSf0n8ecgK-jD8KI6h8';
+  var B='https://firestore.googleapis.com/v1/projects/'+P+'/databases/(default)/documents/photos/';
+  var GIF='data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+  var PH=window.PH={}, raw0=null, idx0={}, mem={}, db=null;
+  function idx(){ var r=null; try{ r=localStorage.getItem('gp2_photos'); }catch(e){} if (r!==raw0){ raw0=r; try{ idx0=JSON.parse(r||'{}')||{}; }catch(e){ idx0={}; } } return idx0; }
+  function has(id){ return !!idx()[id]; }
+  PH.has=has;
+  PH.s=function(id){ return has(id) ? '<img class="pph pph-s" data-pid="'+id+'" alt="" src="'+GIF+'">' : ''; };
+  PH.c=function(id){ return has(id) ? '<img class="pph pph-c" data-pid="'+id+'" alt="Ảnh chân dung" src="'+GIF+'" width="96" height="120">' : ''; };
+  // ---- bộ nhớ đệm trên máy (IndexedDB), khoá có số phiên bản nên ảnh đổi thì tải lại ----
+  function idb(){ return new Promise(function(res){ if (db!==null) return res(db||null);
+    try{ var q=indexedDB.open('gpph',1); q.onupgradeneeded=function(){ q.result.createObjectStore('p'); }; q.onsuccess=function(){ db=q.result; res(db); }; q.onerror=function(){ db=false; res(null); }; }catch(e){ db=false; res(null); } }); }
+  function cget(key){ return idb().then(function(d){ if (!d) return null; return new Promise(function(res){ try{ var r=d.transaction('p').objectStore('p').get(key); r.onsuccess=function(){ res(r.result||null); }; r.onerror=function(){ res(null); }; }catch(e){ res(null); } }); }); }
+  function cput(key,val){ idb().then(function(d){ if (!d) return; try{ d.transaction('p','readwrite').objectStore('p').put(val,key); }catch(e){} }); }
+  // ---- tải qua REST (không cần thư viện Firebase, không cần đăng nhập), tối đa 5 ảnh cùng lúc ----
+  var q=[], run=0;
+  function net(id,kind){ return new Promise(function(res,rej){ q.push([id,kind,res,rej]); pump(); }); }
+  function pump(){ while (run<5 && q.length){ run++; (function(j){
+    fetch(B+encodeURIComponent(j[0])+'?key='+K+'&mask.fieldPaths='+j[1]).then(function(r){ if (!r.ok) throw 0; return r.json(); })
+      .then(function(d){ var f=d.fields&&d.fields[j[1]]; if (f && typeof f.stringValue==='string') j[2](f.stringValue); else j[3](); })
+      .catch(function(){ j[3](); }).then(function(){ run--; pump(); }); })(q.shift()); } }
+  function get(id,kind){ var v=idx()[id]; if (!v) return Promise.reject(); var key=id+':'+kind+':'+v; if (mem[key]) return Promise.resolve(mem[key]);
+    return cget(key).then(function(c){ if (c){ mem[key]=c; return c; } return net(id,kind).then(function(s){ mem[key]=s; cput(key,s); return s; }); }); }
+  // ---- chỉ tải ảnh của những thẻ đang hiện trên màn hình ----
+  var io=null, tm=null;
+  function load(img){ img.setAttribute('data-ok','1'); get(img.getAttribute('data-pid'),'s').then(function(s){ img.src=s; img.classList.add('on'); }).catch(function(){ img.classList.add('off'); }); }
+  function hydrate(){ var L=document.querySelectorAll('img.pph:not([data-ok]):not([data-w])'); if (!L.length) return;
+    if (!('IntersectionObserver' in window)){ [].forEach.call(L,load); return; }
+    if (!io) io=new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.isIntersecting){ io.unobserve(e.target); load(e.target); } }); },{rootMargin:'300px'});
+    [].forEach.call(L,function(i){ i.setAttribute('data-w','1'); io.observe(i); }); }
+  function sched(){ clearTimeout(tm); tm=setTimeout(hydrate,120); }
+  document.addEventListener('DOMContentLoaded',function(){ try{ new MutationObserver(sched).observe(document.body,{childList:true,subtree:true}); }catch(e){} sched(); });
+  // ---- xem ảnh lớn ----
+  function closeView(){ var o=document.getElementById('ph-view'); if (o) o.remove(); }
+  function view(id){
+    closeView(); var d=document.createElement('div'); d.id='ph-view';
+    d.innerHTML='<img alt="" src="'+GIF+'"><div class="phv-msg">Đang tải ảnh lớn…</div><button class="phv-x" type="button" aria-label="Đóng">✕</button>';
+    d.onclick=closeView; document.body.appendChild(d);
+    var im=d.querySelector('img'), ms=d.querySelector('.phv-msg');
+    get(id,'s').then(function(s){ if (im.src.indexOf('data:image/jpeg')<0) im.src=s; }).catch(function(){});
+    get(id,'l').then(function(l){ im.src=l; ms.remove(); }).catch(function(){ ms.textContent='Không tải được ảnh lớn.'; });
+  }
+  document.addEventListener('click',function(e){ var t=e.target.closest && e.target.closest('img.pph'); if (!t) return; e.preventDefault(); e.stopPropagation(); view(t.getAttribute('data-pid')); });
+  document.addEventListener('keydown',function(e){ if (e.key==='Escape') closeView(); });
+  // ---- khung chọn ảnh trong form ✎ Sửa ----
+  var W=240, H=300;
+  PH.pickHtml=function(id){
+    return '<div class="ed-sec ph-sec"><div class="ed-h">Ảnh chân dung</div><div class="ph-box">'+
+      '<div class="ph-btns"><label class="btn secondary ph-pick">📷 Chọn ảnh<input type="file" accept="image/*" class="ph-file" hidden></label>'+
+      (has(id)?'<button type="button" class="btn secondary ph-del">Xoá ảnh</button>':'')+'</div>'+
+      '<div class="ph-cur">'+(has(id)?'<img class="pph pph-c" data-pid="'+id+'" alt="" src="'+GIF+'" width="96" height="120">':'<span class="form-note">Chưa có ảnh.</span>')+'</div>'+
+      '<canvas class="ph-cv" width="'+W+'" height="'+H+'" hidden></canvas>'+
+      '<label class="ph-zoom" hidden>Phóng to <input type="range" class="ph-rg" min="100" max="400" value="100"></label>'+
+      '<p class="form-note ph-hint" hidden>Kéo ảnh để chọn phần khuôn mặt hiện trên danh sách. Ảnh đầy đủ vẫn được giữ để xem lớn.</p>'+
+      '</div></div>';
+  };
+  PH.bind=function(panel,id){
+    var st=panel._ph={id:id,img:null,sc:1,min:1,ox:0,oy:0,del:false};
+    var cv=panel.querySelector('.ph-cv'), rg=panel.querySelector('.ph-rg'), file=panel.querySelector('.ph-file'), del=panel.querySelector('.ph-del');
+    if (!cv) return; var cx=cv.getContext('2d');
+    function clamp(){ var w=st.img.naturalWidth*st.sc, h=st.img.naturalHeight*st.sc; st.ox=Math.min(0,Math.max(W-w,st.ox)); st.oy=Math.min(0,Math.max(H-h,st.oy)); }
+    function draw(){ cx.fillStyle='#eee'; cx.fillRect(0,0,W,H); cx.drawImage(st.img,st.ox,st.oy,st.img.naturalWidth*st.sc,st.img.naturalHeight*st.sc); }
+    file.onchange=function(){
+      var f=file.files&&file.files[0]; if (!f) return;
+      if (f.size>30*1024*1024){ alert('Ảnh quá lớn (trên 30 MB). Xin chọn ảnh nhỏ hơn.'); return; }
+      var im=new Image(); im.onload=function(){
+        st.img=im; st.del=false; st.min=Math.max(W/im.naturalWidth,H/im.naturalHeight); st.sc=st.min;
+        st.ox=(W-im.naturalWidth*st.sc)/2; st.oy=(H-im.naturalHeight*st.sc)/3; clamp(); rg.value=100;
+        cv.hidden=false; panel.querySelector('.ph-zoom').hidden=false; panel.querySelector('.ph-hint').hidden=false; var cur=panel.querySelector('.ph-cur'); if (cur) cur.hidden=true;
+        draw(); var m=document.getElementById('ed-modal'); if (m) m._dirty=true; URL.revokeObjectURL(im.src); };
+      im.onerror=function(){ alert('Không đọc được ảnh này. Xin chọn ảnh JPG hoặc PNG.'); };
+      im.src=URL.createObjectURL(f); };
+    rg.oninput=function(){ if (!st.img) return; var mx=(W/2-st.ox)/st.sc, my=(H/2-st.oy)/st.sc; st.sc=st.min*(rg.value/100); st.ox=W/2-mx*st.sc; st.oy=H/2-my*st.sc; clamp(); draw(); };
+    var drag=null;
+    cv.addEventListener('pointerdown',function(e){ if (!st.img) return; drag={x:e.clientX,y:e.clientY,ox:st.ox,oy:st.oy}; try{ cv.setPointerCapture(e.pointerId); }catch(x){} });
+    cv.addEventListener('pointermove',function(e){ if (!drag) return; var k=W/cv.getBoundingClientRect().width; st.ox=drag.ox+(e.clientX-drag.x)*k; st.oy=drag.oy+(e.clientY-drag.y)*k; clamp(); draw(); });
+    cv.addEventListener('pointerup',function(){ drag=null; }); cv.addEventListener('pointercancel',function(){ drag=null; });
+    if (del) del.onclick=function(){ if (!confirm('Xoá ảnh chân dung của người này?')) return; st.del=true; st.img=null; cv.hidden=true; panel.querySelector('.ph-zoom').hidden=true; panel.querySelector('.ph-hint').hidden=true; var cur=panel.querySelector('.ph-cur'); if (cur) cur.innerHTML='<span class="form-note">Ảnh sẽ bị xoá khi bấm "Lưu thay đổi".</span>'; cur.hidden=false; var m=document.getElementById('ed-modal'); if (m) m._dirty=true; };
+  };
+  // ---- lưu / xoá ảnh (gọi khi bấm "Lưu thay đổi") ----
+  function setIdx(id,v){ var o={}, cur=idx(); Object.keys(cur).forEach(function(k){ o[k]=cur[k]; }); o[id]=v; localStorage.setItem('gp2_photos',JSON.stringify(o)); }
+  function fail(e){ var m=(e&&e.message)||String(e||''); alert('Chưa lưu được ảnh: '+m+(/permission|insufficient/i.test(m)?'\n\nQuản trị cần thêm quy tắc cho mục "photos" trong Firebase → Firestore → Rules (xem hướng dẫn của Claude).':'')); }
+  PH.patch=function(id){
+    [].forEach.call(document.querySelectorAll('.gp-row[data-id="'+id+'"] > .gp-row-head'),function(h){ var o=h.querySelector('.pph-s'); if (o) o.remove(); if (has(id)){ var nm=h.querySelector('.gp-nm'); if (nm) nm.insertAdjacentHTML('beforebegin',PH.s(id)); } });
+    [].forEach.call(document.querySelectorAll('.gp-card[data-id="'+id+'"]'),function(c){ var o=c.querySelector(':scope > .pph-c'); if (o) o.remove(); var hd=c.querySelector('.card-head'); if (has(id) && hd) hd.insertAdjacentHTML('afterend',PH.c(id)); });
+    sched();
+  };
+  PH.commit=function(id,panel){
+    var st=panel && panel._ph; if (!st || (!st.img && !st.del)) return null;
+    if (location.protocol==='file:'){ alert('Bản chạy thử trên máy: ảnh chưa lưu lên mạng.'); return null; }
+    if (!window.ONL || !ONL.on || !(ONL.role==='admin'||ONL.role==='editor')){ alert('Cần đăng nhập quản trị/biên tập để lưu ảnh.'); return null; }
+    if (st.del){
+      return ONL.db.collection('photos').doc(id).delete().then(function(){ setIdx(id,0); PH.patch(id); try{ toast('Đã xoá ảnh'); }catch(e){} }).catch(fail);
+    }
+    var im=st.img, w=im.naturalWidth, h=im.naturalHeight;
+    var c1=document.createElement('canvas'); c1.width=200; c1.height=250;
+    c1.getContext('2d').drawImage(im,-st.ox/st.sc,-st.oy/st.sc,W/st.sc,H/st.sc,0,0,200,250);
+    var s=c1.toDataURL('image/jpeg',0.82);
+    var k=Math.min(1,1400/Math.max(w,h)), c2=document.createElement('canvas'); c2.width=Math.round(w*k); c2.height=Math.round(h*k);
+    c2.getContext('2d').drawImage(im,0,0,c2.width,c2.height);
+    var ql=0.86, l=c2.toDataURL('image/jpeg',ql); while (l.length>850000 && ql>0.45){ ql-=0.08; l=c2.toDataURL('image/jpeg',ql); }
+    if (l.length>900000){ alert('Ảnh quá nặng sau khi nén. Xin chọn ảnh khác.'); return null; }
+    var ver=Date.now();
+    return ONL.db.collection('photos').doc(id).set({s:s,l:l,by:ONL.user.email,ts:firebase.firestore.FieldValue.serverTimestamp()}).then(function(){
+      mem[id+':s:'+ver]=s; mem[id+':l:'+ver]=l; setIdx(id,ver); PH.patch(id); try{ toast('Đã lưu ảnh'); }catch(e){}
+    }).catch(fail);
+  };
+  // ---- sao lưu / khôi phục ảnh (file riêng vì nặng) ----
+  PH.backup=function(){
+    if (!window.ONL || !ONL.on || ONL.role!=='admin'){ alert('Chỉ quản trị mới sao lưu được.'); return; }
+    try{ toast('Đang gom ảnh để sao lưu…'); }catch(e){}
+    ONL.db.collection('photos').get().then(function(qs){
+      var out={loai:'anh',ngay:new Date().toISOString(),nguoi:ONL.user.email,photos:{}}, n=0;
+      qs.docs.forEach(function(d){ var x=d.data(); out.photos[d.id]={s:x.s,l:x.l}; n++; });
+      var blob=new Blob([JSON.stringify(out)],{type:'application/json'}), a=document.createElement('a'), t=new Date();
+      a.href=URL.createObjectURL(blob); a.download='giapha-anh-'+t.getFullYear()+'-'+('0'+(t.getMonth()+1)).slice(-2)+'-'+('0'+t.getDate()).slice(-2)+'.json';
+      document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1500);
+      try{ toast('Đã tải bản sao lưu '+n+' ảnh. Hãy cất file vào Google Drive / Zalo.'); }catch(e){}
+    }).catch(function(e){ alert('Không sao lưu được ảnh: '+((e&&e.message)||e)); });
+  };
+  PH.restore=function(data){
+    var ids=Object.keys(data.photos||{});
+    if (!confirm('KHÔI PHỤC '+ids.length+' ảnh chân dung từ file này? Ảnh hiện có của những người này sẽ bị thay.')) return;
+    var o={}, cur=idx(); Object.keys(cur).forEach(function(k){ o[k]=cur[k]; });
+    Promise.all(ids.map(function(id){ var x=data.photos[id]; return ONL.db.collection('photos').doc(id).set({s:x.s,l:x.l,by:ONL.user.email+' (khôi phục)',ts:firebase.firestore.FieldValue.serverTimestamp()}).then(function(){ o[id]=Date.now(); }); }))
+      .then(function(){ localStorage.setItem('gp2_photos',JSON.stringify(o)); alert('Đã khôi phục '+ids.length+' ảnh. Trang sẽ tải lại.'); location.reload(); })
+      .catch(fail);
+  };
+})();
+</script>
 <script>
   var GP_HAS_FB = true;
   function showPage(id) {
@@ -1399,6 +1546,7 @@ nav button{font-size:17px}
          (window.gpCanEdit && !gpCanEdit(b,r) ? '' : '<button class="add-kid-btn" type="button" onclick="GP.addKid(\''+b+'\',\''+r.id+'\')">➕ Thêm con</button>')+
          (window.gpCanEdit && !gpCanEdit(b,r) ? '' : '<button class="edit-btn" type="button" title="Sửa thông tin người này" onclick="GP.edit(\''+b+'\',\''+r.id+'\',this)">✎ Sửa thông tin</button>')+
          '<button class="gp-fb'+(window.gpCanEdit && window.ONL && ONL.on && canEdit() && !gpCanEdit(b,r) ? ' show' : '')+'" type="button" title="Góp ý về người này" onclick="GP.propose(\''+b+'\',\''+r.id+'\',this)">💬 Góp ý</button></div>';
+      if (window.PH) h+=PH.c(r.id);
       var t=[r.title, r.years].filter(Boolean).join(' · ');
       var gq=goiOf(r); if (gq) h+='<p class="goi-line">Thường gọi: <b>'+escapeHtml(gq)+'</b></p>';
       if (r.ls) h+='<p class="ls-line">Liệt sĩ'+(r.lsk?' — hy sinh trong '+escapeHtml(r.lsk):'')+'</p>';
@@ -1425,7 +1573,7 @@ nav button{font-size:17px}
       var n=r._k.length;
       return '<div class="gp-row" data-id="'+r.id+'"><div class="gp-row-head">'+
         (n?'<button type="button" class="gp-tog" onclick="GP.kids(\''+b+'\',\''+r.id+'\',this)" aria-label="Mở con">▸</button>':'<span class="gp-tog gp-leaf">·</span>')+
-        '<button type="button" class="gp-nm" onclick="GP.detail(\''+b+'\',\''+r.id+'\',this)">'+(r.ls?'<span class="ls-star">★</span> Liệt sĩ '+nm(r):nmH(r))+'</button>'+
+        (window.PH?PH.s(r.id):'')+'<button type="button" class="gp-nm" onclick="GP.detail(\''+b+'\',\''+r.id+'\',this)">'+(r.ls?'<span class="ls-star">★</span> Liệt sĩ '+nm(r):nmH(r))+'</button>'+
         '<span class="ma-so mono">'+fmtMa(r.ma)+'</span>'+(n?'<span class="gp-n">'+n+' con</span>':'')+(r.flags&&r.flags.length?'<span class="gp-n gp-warn-t">⚠</span>':'')+
         '</div><div class="gp-detail" hidden></div><div class="gp-kids" hidden></div></div>';
     }
@@ -1564,6 +1712,7 @@ nav button{font-size:17px}
           r.flags.map(function(f,i){ return '<div class="flag-row" data-i="'+i+'"><span>'+escapeHtml(f)+'</span><button type="button" onclick="this.parentNode.classList.toggle(\'done\')">✓ Đã xong</button></div>'; }).join('')+
           '<button type="button" class="gp-link" onclick="this.parentNode.querySelectorAll(\'.flag-row\').forEach(function(x){x.classList.add(\'done\')})">Đánh dấu tất cả đã đối chiếu</button></div></div>' : '';
       var body=
+        (window.PH?PH.pickHtml(id):'')+
         '<div class="ed-sec"><div class="ed-h">Thông tin chính</div>'+
           '<label>Họ và tên</label><input type="text" class="e-name" value="'+escapeHtml(r.name||'')+'">'+
           '<div class="yr2"><div><label>Năm sinh</label><input type="text" class="e-ns" placeholder="chưa rõ thì để trống" value="'+escapeHtml(yr[0])+'"></div>'+
@@ -1594,6 +1743,7 @@ nav button{font-size:17px}
         '<div class="ed-foot"><button class="btn" type="button" onclick="GP.save(\''+b+'\',\''+id+'\',this)">✓ Lưu thay đổi</button><button class="btn secondary" type="button" onclick="GP.edCancel()">Huỷ</button></div>';
       var p=edOpen('Sửa thông tin', escapeHtml(r.name||'')+' · <span class="mono">'+fmtMa(r.ma)+'</span>', body);
       p.querySelectorAll('.wives-box').forEach(renumberWives);
+      if (window.PH) PH.bind(p,id);
     }
 
     function readWives(panel){
@@ -1624,6 +1774,7 @@ nav button{font-size:17px}
     function save(b, id, btn){
       if (notSynced()) return;
       var s=S[b], r=s.byId[id], panel=btn.closest('.edit-panel');
+      if (window.PH) PH.commit(id,panel);
       var w=readWives(panel);
       var ch={ name:panel.querySelector('.e-name').value.trim()||'Chưa rõ tên', title:panel.querySelector('.e-title').value.trim(),
         ns:panel.querySelector('.e-ns').value.trim(), nm:panel.querySelector('.e-nm').value.trim(),
@@ -2351,6 +2502,7 @@ nav button{font-size:17px}
     if (GP_TEST){ alert('Bản chạy thử: không khôi phục vào dữ liệu thật.'); return; }
     var rd=new FileReader(); rd.onload=function(){
       var data; try{ data=JSON.parse(rd.result); }catch(e){ alert('File không đúng định dạng sao lưu.'); return; }
+      if (data && data.loai==='anh' && data.photos){ PH.restore(data); return; }
       if (!data || !data.du_lieu || !data.du_lieu.kv){ alert('File không phải bản sao lưu gia phả.'); return; }
       var kvN=Object.keys(data.du_lieu.kv).length, gN=data.du_lieu.gallery?Object.keys(data.du_lieu.gallery).length:0;
       if (!confirm('KHÔI PHỤC bản sao lưu ngày '+new Date(data.ngay).toLocaleString('vi-VN')+'?\n\n• '+kvN+' mục nội dung (danh mục, trang chủ, tin tức, ngày giỗ…)\n• '+gN+' ảnh\n\nNội dung hiện tại sẽ bị THAY bằng bản sao lưu. Phân quyền và góp ý giữ nguyên.')) return;
@@ -3285,7 +3437,7 @@ nav button{font-size:17px}
       if (docs.length) for (var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if (isSyncKey(k) && IMGK.indexOf(k)<0 && !seen[k]){ localStorage.removeItem(k); changed.push(k); } }
       ONL.synced=true; document.body.classList.remove('gp-loading');
       if (!changed.length) return;
-      var simple=changed.every(function(k){ return /^(gp2_ov_|gp2_xc_|giapha_trangchu|giapha_tulieu|gp2_texts|gp2_news|gp2_gio)/.test(k); });
+      var simple=changed.every(function(k){ return /^(gp2_ov_|gp2_xc_|giapha_trangchu|giapha_tulieu|gp2_texts|gp2_news|gp2_gio|gp2_photos)/.test(k); });
       if (simple) refreshAll();
       else if (sessionStorage.getItem('gp_rl')!==changed.join()){ sessionStorage.setItem('gp_rl',changed.join()); location.reload(); }
     }
@@ -3297,7 +3449,7 @@ nav button{font-size:17px}
     }
     // ---- đường nhanh: 1 yêu cầu REST, không đợi thư viện Firebase ----
     // phát hiện trang đang mở là bản cũ (tab để lâu, Zalo giữ bản cũ): hiện thanh báo, người biên tập phải tải lại mới lưu được
-    var GP_BUILD=46, lastBuild=0;
+    var GP_BUILD=47, lastBuild=0;
     function showStale(){
       window.GP_STALE=true; if (document.getElementById('stale-bar')) return;
       var d=document.createElement('div'); d.id='stale-bar';
@@ -3411,7 +3563,7 @@ nav button{font-size:17px}
 <p class="fnote" data-tx="tbea84839ab">Bản demo gia phả trực tuyến · cập nhật liên tục</p>
   <div class="theme-sw" role="group" aria-label="Chọn giao diện"><button type="button" data-t="formal" onclick="themeSet('formal')">Trang trọng</button><button type="button" data-t="retro" onclick="themeSet('retro')">Hoài niệm</button></div>
   <p><button type="button" id="auth-flink" class="auth-flink" hidden onclick="authClick()">🔑 Đăng nhập (ban quản trị)</button></p>
-<p style="font-size:11px;opacity:.45;margin:6px 0 0;text-align:center">Bản 46</p>
+<p style="font-size:11px;opacity:.45;margin:6px 0 0;text-align:center">Bản 47</p>
 </footer>
 
 <div id="tx-fab" class="tx-fab"><button type="button" class="tx-edit" onclick="txToggle(true)">✎ Sửa trang này</button><button type="button" class="tx-save" onclick="txSave()">✓ Lưu</button><button type="button" class="tx-cancel" onclick="txCancel()">Huỷ</button></div>
